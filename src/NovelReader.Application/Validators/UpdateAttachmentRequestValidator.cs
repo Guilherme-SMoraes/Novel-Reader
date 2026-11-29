@@ -15,6 +15,10 @@ namespace NovelReader.Application.Validators
                 .NotEmpty().WithMessage("A categoria do anexo não pode ser vazia.")
                 .MaximumLength(100).WithMessage("A categoria deve ter no máximo 100 caracteres.");
 
+            RuleFor(x => x.Content)
+                .MaximumLength(50000).WithMessage("O conteúdo do anexo deve ter no máximo 50.000 caracteres.")
+                .When(x => !string.IsNullOrWhiteSpace(x.Content));
+
             RuleFor(x => x.ImageUrl)
                 .MaximumLength(2048).WithMessage("O link da imagem deve ter no máximo 2048 caracteres.")
                 .Must(BeAValidUrl)

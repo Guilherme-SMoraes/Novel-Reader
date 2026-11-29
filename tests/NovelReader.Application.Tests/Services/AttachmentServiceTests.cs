@@ -158,5 +158,42 @@ namespace NovelReader.Application.Tests.Services
 
             await act.Should().ThrowAsync<KeyNotFoundException>();
         }
+
+        [Fact]
+        public async Task CreateAsync_WhenContentExceeds50000Characters_ShouldThrowValidationException()
+        {
+            var workId = Guid.NewGuid();
+            _workRepositoryMock.Setup(x => x.ExistsAsync(workId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
+            var request = new CreateAttachmentRequest
+            {
+                Title = "Título",
+                Category = "Lore",
+                Content = new string('x', 50001)
+            };
+
+            var act = async () => await _attachmentService.CreateAsync(workId, request, CancellationToken.None);
+
+            await act.Should().ThrowAsync<ValidationException>()
+                .WithMessage("*50.000 caracteres*");
+        }
+
+        [Fact]
+        public async Task UpdateAsync_WhenContentExceeds50000Characters_ShouldThrowValidationException()
+        {
+            var id = Guid.NewGuid();
+            var request = new UpdateAttachmentRequest
+            {
+                Title = "Título",
+                Category = "Lore",
+                Content = new string('y', 50001)
+            };
+
+            var act = async () => await _attachmentService.UpdateAsync(id, request, CancellationToken.None);
+
+            await act.Should().ThrowAsync<ValidationException>()
+                .WithMessage("*50.000 caracteres*");
+        }
     }
 }

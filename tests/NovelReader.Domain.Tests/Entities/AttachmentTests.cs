@@ -59,4 +59,38 @@ public class AttachmentTests
         Assert.Equal("https://img.com/img.png", attachment.ImageUrl);
         Assert.NotNull(attachment.UpdatedAt);
     }
+
+    [Fact]
+    public void Should_ThrowArgumentException_WhenContentExceeds50000CharactersOnCreate()
+    {
+        var longContent = new string('a', 50001);
+        var act = () => new Attachment("Título", "Mapa", Guid.NewGuid(), longContent);
+
+        var ex = Assert.Throws<ArgumentException>(act);
+        Assert.Equal("O conteúdo do anexo deve ter no máximo 50.000 caracteres.", ex.Message);
+    }
+
+    [Fact]
+    public void Should_ThrowArgumentException_WhenContentExceeds50000CharactersOnUpdate()
+    {
+        var attachment = new Attachment("Título", "Mapa", Guid.NewGuid(), "Conteúdo inicial");
+        var longContent = new string('b', 50001);
+        var act = () => attachment.Update("Título", "Mapa", longContent, null);
+
+        var ex = Assert.Throws<ArgumentException>(act);
+        Assert.Equal("O conteúdo do anexo deve ter no máximo 50.000 caracteres.", ex.Message);
+    }
+
+    [Fact]
+    public void Should_AllowAttachment_WhenContentIsExactly50000Characters()
+    {
+        var maxContent = new string('c', 50000);
+        var attachment = new Attachment("Título", "Mapa", Guid.NewGuid(), maxContent);
+
+        Assert.Equal(50000, attachment.Content!.Length);
+
+        var updatedContent = new string('d', 50000);
+        attachment.Update("Título", "Mapa", updatedContent, null);
+        Assert.Equal(50000, attachment.Content!.Length);
+    }
 }

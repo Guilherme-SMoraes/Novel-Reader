@@ -376,6 +376,10 @@ export const AttachmentModal: React.FC<Props> = ({
       setError('A categoria é obrigatória.');
       return;
     }
+    if (content.length > 50000) {
+      setError('O conteúdo do anexo deve ter no máximo 50.000 caracteres.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -588,9 +592,19 @@ export const AttachmentModal: React.FC<Props> = ({
           {/* Markdown Content Section with Toolbar & Tabs */}
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '8px' }}>
-              <label style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
-                Conteúdo / Lore Formatada (Markdown e Tabelas)
-              </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <label style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
+                  Conteúdo / Lore Formatada (Markdown e Tabelas)
+                </label>
+                <span
+                  style={{
+                    fontSize: '0.75rem',
+                    color: content.length >= 50000 ? '#ef4444' : content.length >= 45000 ? '#f59e0b' : '#64748b',
+                  }}
+                >
+                  ({content.length.toLocaleString()} / 50.000)
+                </span>
+              </div>
 
               {/* Write / Preview Tab Toggles */}
               <div style={{ display: 'flex', background: '#0f172a', borderRadius: '6px', padding: '2px', border: '1px solid #334155' }}>
@@ -753,6 +767,7 @@ export const AttachmentModal: React.FC<Props> = ({
                 rows={9}
                 placeholder="Escreva descrições, notas, listas ou tabelas em Markdown..."
                 className="input-text"
+                maxLength={50000}
                 style={{
                   resize: 'vertical',
                   borderRadius: '0 0 6px 6px',

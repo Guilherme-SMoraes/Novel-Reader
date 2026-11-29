@@ -29,6 +29,10 @@ namespace NovelReader.Domain.Entities
             {
                 throw new ArgumentException("WorkId inválido.");
             }
+            if (content?.Length > 50000)
+            {
+                throw new ArgumentException("O conteúdo do anexo deve ter no máximo 50.000 caracteres.");
+            }
 
             Id = Guid.NewGuid();
             WorkId = workId;
@@ -48,6 +52,10 @@ namespace NovelReader.Domain.Entities
             if (string.IsNullOrWhiteSpace(category))
             {
                 throw new ArgumentException("A categoria do anexo não pode ser vazia.");
+            }
+            if (content?.Length > 50000)
+            {
+                throw new ArgumentException("O conteúdo do anexo deve ter no máximo 50.000 caracteres.");
             }
 
             Title = title.Trim();
