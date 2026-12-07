@@ -40,7 +40,7 @@ namespace NovelReader.Infrastructure.Persistence.Repositories
                 .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         }
 
-        public async Task<PagedResult<Progress>> GetByWorkIdAsync(Guid workId, WorkType? workType, int page, int pageSize, CancellationToken cancellationToken)
+        public async Task<PagedResult<Progress>> GetByWorkIdAsync(Guid workId, WorkType? workType, int page, int pageSize, string sortOrder = "desc", CancellationToken cancellationToken = default)
         {
             var query = _context.Progresses
                 .AsNoTracking()
@@ -51,7 +51,9 @@ namespace NovelReader.Infrastructure.Persistence.Repositories
                 query = query.Where(x => x.WorkType == workType.Value);
             }
 
-            query = query.OrderByDescending(x => x.StoppedAt);
+            query = string.Equals(sortOrder, "asc", StringComparison.OrdinalIgnoreCase)
+                ? query.OrderBy(x => x.StoppedAtChapter.Chapter).ThenBy(x => x.StoppedAt)
+                : query.OrderByDescending(x => x.StoppedAtChapter.Chapter).ThenByDescending(x => x.StoppedAt);
 
             var total = await query.CountAsync(cancellationToken);
 
@@ -105,6 +107,16 @@ namespace NovelReader.Infrastructure.Persistence.Repositories
             {
                 throw new KeyNotFoundException($"Progress {id} não encontrado");
             }
+        }
+
+        public async Task<int> BulkUpdateVolumeAsync(Guid workId, WorkType workType, int startChapter, int endChapter, int? volume, CancellationToken cancellationToken)
+        {
+            return await _context.Progresses
+                .Where(x => x.WorkId == workId
+                    && x.WorkType == workType
+                    && x.StoppedAtChapter.Chapter >= startChapter
+                    && x.StoppedAtChapter.Chapter <= endChapter)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.StoppedAtChapter.Volume, volume), cancellationToken);
         }
     }
 }

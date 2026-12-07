@@ -40,9 +40,10 @@ namespace NovelReader.API.Controllers
             [FromQuery] NovelReader.Domain.Enums.WorkType? workType = null,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10,
+            [FromQuery] string sortOrder = "desc",
             CancellationToken cancellationToken = default)
         {
-            var result = await _progressService.GetByWorkIdAsync(workId, workType, page, pageSize, cancellationToken);
+            var result = await _progressService.GetByWorkIdAsync(workId, workType, page, pageSize, sortOrder, cancellationToken);
             return Ok(result);
         }
 
@@ -91,6 +92,19 @@ namespace NovelReader.API.Controllers
 
             await _progressService.UpdateDescriptionAsync(id, request, cancellationToken);
             return NoContent();
+        }
+
+        [HttpPatch("bulk-volume")]
+        [ProducesResponseType(typeof(BulkUpdateProgressVolumeResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> BulkUpdateVolume(
+            [FromRoute] Guid workId,
+            [FromBody] BulkUpdateProgressVolumeRequest request,
+            CancellationToken cancellationToken)
+        {
+            var result = await _progressService.BulkUpdateVolumeAsync(workId, request, cancellationToken);
+            return Ok(result);
         }
 
         [HttpDelete("{id:guid}")]

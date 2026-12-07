@@ -135,6 +135,17 @@ export interface CreateProgressRequest {
   chapterLink?: string | null;
 }
 
+export interface BulkUpdateProgressVolumeRequest {
+  workType: WorkType;
+  startChapter: number;
+  endChapter: number;
+  volume: number | null;
+}
+
+export interface BulkUpdateProgressVolumeResponse {
+  updatedCount: number;
+}
+
 export interface CharacterAppearance {
   workType: WorkType;
   chapter: WorkChapter;

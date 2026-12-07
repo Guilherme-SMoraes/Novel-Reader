@@ -4,12 +4,13 @@ import { WorkTypeLabels } from '../types';
 import { progressApi } from '../services/api';
 import { CreateProgressModal } from './CreateProgressModal';
 import { EditProgressModal } from './EditProgressModal';
+import { BulkVolumeModal } from './BulkVolumeModal';
 import { ConfirmModal } from './ConfirmModal';
 import { MarkdownViewer } from './MarkdownViewer';
 import { useInfiniteTrigger } from '../hooks/useInfiniteScroll';
 import { JournalItemsSkeleton } from './Skeletons';
 import { useToast } from '../context/ToastContext';
-import { BookMarked, Trash2, ExternalLink, Edit2 } from 'lucide-react';
+import { BookMarked, Trash2, ExternalLink, Edit2, ArrowDownUp, Layers } from 'lucide-react';
 import { getNavParams, updateNavParams } from '../utils/navigationState';
 import { getActiveDraftMeta } from '../utils/formDrafts';
 import {
@@ -40,6 +41,8 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
   const [loadingMore, setLoadingMore] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isBulkVolumeModalOpen, setIsBulkVolumeModalOpen] = useState(false);
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [loadingQuickAdd, setLoadingQuickAdd] = useState(false);
   const [progressToDeleteId, setProgressToDeleteId] = useState<string | null>(null);
   const [progressToEdit, setProgressToEdit] = useState<Progress | null>(null);
@@ -90,7 +93,7 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
   }, [progressList]);
 
   const loadFormatProgress = useCallback(
-    async (formatType: WorkType, targetPage = 1, append = false) => {
+    async (formatType: WorkType, targetPage = 1, append = false, order: 'asc' | 'desc' = sortOrder) => {
       if (targetPage === 1) {
         setLoadingInitial(true);
       } else {
@@ -98,9 +101,9 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
       }
 
       try {
-        const res = await progressApi.getByWorkId(work.id, formatType, targetPage, 20);
+        const res = await progressApi.getByWorkId(work.id, formatType, targetPage, 20, order);
         setFormatRecords((prev) => (append ? [...prev, ...res.items] : res.items));
-        if (res.items.length > 0) {
+        if (res.items.length > 0 && order === 'desc' && targetPage === 1) {
           setLatestProgressByFormat((prev) => ({ ...prev, [formatType]: res.items[0] }));
         }
         setCurrentPage(res.page);
@@ -113,12 +116,12 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
         setLoadingMore(false);
       }
     },
-    [work.id, showToast]
+    [work.id, showToast, sortOrder]
   );
 
   useEffect(() => {
-    loadFormatProgress(selectedWorkType, 1, false);
-  }, [selectedWorkType, work.id, loadFormatProgress]);
+    loadFormatProgress(selectedWorkType, 1, false, sortOrder);
+  }, [selectedWorkType, work.id, sortOrder, loadFormatProgress]);
 
   const draftRestoredRef = useRef<string | null>(null);
 
@@ -141,9 +144,9 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
 
   const handleLoadMore = useCallback(() => {
     if (!loadingInitial && !loadingMore && hasMore) {
-      loadFormatProgress(selectedWorkType, currentPage + 1, true);
+      loadFormatProgress(selectedWorkType, currentPage + 1, true, sortOrder);
     }
-  }, [loadingInitial, loadingMore, hasMore, loadFormatProgress, selectedWorkType, currentPage]);
+  }, [loadingInitial, loadingMore, hasMore, loadFormatProgress, selectedWorkType, currentPage, sortOrder]);
 
   const { sentinelRef } = useInfiniteTrigger({
     onIntersect: handleLoadMore,
@@ -152,15 +155,15 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
   });
 
   const latestProgress =
-    (formatRecords.length > 0 ? formatRecords[0] : null) ||
     latestProgressByFormat[activeFormat.workType] ||
-    (progressList && progressList.find((p) => p.workType === activeFormat.workType));
+    (progressList && progressList.find((p) => p.workType === activeFormat.workType)) ||
+    (sortOrder === 'desc' && formatRecords.length > 0 ? formatRecords[0] : null);
   const currentChapter = latestProgress ? latestProgress.stoppedAtChapter.chapter : 0;
   const totalChapter = activeFormat.totalChapter.chapter;
   const pct = totalChapter > 0 ? ((currentChapter / totalChapter) * 100).toFixed(1) : '0';
 
   const handleProgressChanged = () => {
-    loadFormatProgress(selectedWorkType, 1, false);
+    loadFormatProgress(selectedWorkType, 1, false, sortOrder);
     refreshLatestProgress();
     onProgressUpdated();
   };
@@ -221,9 +224,9 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
           {work.formats && work.formats.map((f) => {
             const isSelected = f.workType === activeFormat.workType;
             const fProg =
-              (isSelected && formatRecords.length > 0 ? formatRecords[0] : null) ||
               latestProgressByFormat[f.workType] ||
-              (progressList && progressList.find((p) => p.workType === f.workType));
+              (progressList && progressList.find((p) => p.workType === f.workType)) ||
+              (isSelected && sortOrder === 'desc' && formatRecords.length > 0 ? formatRecords[0] : null);
             const fCurrent = fProg ? fProg.stoppedAtChapter.chapter : 0;
             const fPct = f.totalChapter.chapter > 0 ? Math.round((fCurrent / f.totalChapter.chapter) * 100) : 0;
 
@@ -334,9 +337,35 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
       </div>
 
       <div>
-        <h4 style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 12 }}>
-          Histórico e Diário de {isWatchable(activeFormat.workType) ? 'Episódios' : 'Leitura'}
-        </h4>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <h4 style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)', margin: 0 }}>
+            Histórico e Diário de {isWatchable(activeFormat.workType) ? 'Episódios' : 'Leitura'}
+          </h4>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setIsBulkVolumeModalOpen(true)}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', padding: '5px 10px' }}
+              title={`Definir ${isWatchable(activeFormat.workType) ? 'temporada' : 'volume'} em massa por intervalo`}
+            >
+              <Layers size={14} />
+              Definir {isWatchable(activeFormat.workType) ? 'Temporada' : 'Volume'}
+            </button>
+
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', padding: '5px 10px' }}
+              title="Alternar ordenação pelo número do capítulo"
+            >
+              <ArrowDownUp size={14} />
+              {sortOrder === 'desc' ? 'Decrescente' : 'Ascendente'}
+            </button>
+          </div>
+        </div>
 
         {loadingInitial ? (
           <JournalItemsSkeleton count={3} />
@@ -462,6 +491,16 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
           lastChapter={currentChapter}
           onClose={() => setIsModalOpen(false)}
           onCreated={handleProgressChanged}
+        />
+      )}
+
+      {isBulkVolumeModalOpen && (
+        <BulkVolumeModal
+          isOpen={isBulkVolumeModalOpen}
+          workId={work.id}
+          currentFormat={activeFormat}
+          onClose={() => setIsBulkVolumeModalOpen(false)}
+          onUpdated={handleProgressChanged}
         />
       )}
 

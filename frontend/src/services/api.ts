@@ -1,5 +1,7 @@
 import type {
   Attachment,
+  BulkUpdateProgressVolumeRequest,
+  BulkUpdateProgressVolumeResponse,
   Character,
   CreateAttachmentRequest,
   CreateCharacterRequest,
@@ -161,11 +163,12 @@ export const worksApi = {
 };
 
 export const progressApi = {
-  getByWorkId: (workId: string, workType?: WorkType, page = 1, pageSize = 20) => {
+  getByWorkId: (workId: string, workType?: WorkType, page = 1, pageSize = 20, sortOrder: 'asc' | 'desc' = 'desc') => {
     const q = new URLSearchParams();
     if (workType) q.append('workType', workType.toString());
     q.append('page', page.toString());
     q.append('pageSize', pageSize.toString());
+    q.append('sortOrder', sortOrder);
     return request<PagedResult<Progress>>(`/works/${workId}/progress?${q.toString()}`);
   },
 
@@ -182,6 +185,12 @@ export const progressApi = {
     request<void>(`/works/${workId}/progress/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ description }),
+    }),
+
+  bulkUpdateVolume: (workId: string, data: BulkUpdateProgressVolumeRequest) =>
+    request<BulkUpdateProgressVolumeResponse>(`/works/${workId}/progress/bulk-volume`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
     }),
 
   delete: (workId: string, id: string) =>

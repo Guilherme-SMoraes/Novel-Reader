@@ -25,11 +25,13 @@ namespace NovelReader.Application.Tests.Services
             _workRepositoryMock = new Mock<IWorkRepository>();
             var createValidator = new CreateProgressRequestValidator();
             var updateValidator = new UpdateProgressDescriptionRequestValidator();
+            var bulkVolumeValidator = new BulkUpdateProgressVolumeRequestValidator();
             _progressService = new ProgressService(
                 _progressRepositoryMock.Object,
                 _workRepositoryMock.Object,
                 createValidator,
-                updateValidator
+                updateValidator,
+                bulkVolumeValidator
             );
         }
 
@@ -130,10 +132,10 @@ namespace NovelReader.Application.Tests.Services
 
             _workRepositoryMock.Setup(x => x.ExistsAsync(work.Id, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
-            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(work.Id, null, 1, 10, It.IsAny<CancellationToken>()))
+            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(work.Id, null, 1, 10, "desc", It.IsAny<CancellationToken>()))
                 .ReturnsAsync(paged);
 
-            var result = await _progressService.GetByWorkIdAsync(work.Id, null, 1, 10, CancellationToken.None);
+            var result = await _progressService.GetByWorkIdAsync(work.Id, null, 1, 10, "desc", CancellationToken.None);
 
             result.Should().NotBeNull();
             result.TotalCount.Should().Be(1);
@@ -151,14 +153,14 @@ namespace NovelReader.Application.Tests.Services
 
             _workRepositoryMock.Setup(x => x.ExistsAsync(work.Id, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
-            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, It.IsAny<CancellationToken>()))
+            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, "desc", It.IsAny<CancellationToken>()))
                 .ReturnsAsync(paged);
 
-            var result = await _progressService.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, CancellationToken.None);
+            var result = await _progressService.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, "desc", CancellationToken.None);
 
             result.Should().NotBeNull();
             result.Items.First().WorkType.Should().Be(WorkType.WebNovel);
-            _progressRepositoryMock.Verify(x => x.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, It.IsAny<CancellationToken>()), Times.Once);
+            _progressRepositoryMock.Verify(x => x.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, "desc", It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -168,7 +170,7 @@ namespace NovelReader.Application.Tests.Services
             _workRepositoryMock.Setup(x => x.ExistsAsync(workId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(false);
 
-            var act = async () => await _progressService.GetByWorkIdAsync(workId, null, 1, 10, CancellationToken.None);
+            var act = async () => await _progressService.GetByWorkIdAsync(workId, null, 1, 10, "desc", CancellationToken.None);
 
             await act.Should().ThrowAsync<KeyNotFoundException>();
         }
@@ -290,6 +292,102 @@ namespace NovelReader.Application.Tests.Services
             result.Should().HaveCount(2);
             result.Should().Contain(x => x.WorkType == WorkType.WebNovel && x.StoppedAtChapter.Chapter == 32);
             result.Should().Contain(x => x.WorkType == WorkType.Anime && x.StoppedAtChapter.Chapter == 13);
+        }
+
+        [Fact]
+        public async Task GetByWorkIdAsync_ShouldPassSortOrderToRepository()
+        {
+            var workId = Guid.NewGuid();
+            _workRepositoryMock.Setup(x => x.ExistsAsync(workId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
+            var p1 = new Progress(workId, WorkType.WebNovel, new Domain.ValueObjects.WorkChapter(null, 1), ReadingStatus.Reading);
+            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "asc", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new PagedResult<Progress>(new List<Progress> { p1 }, 1, 1, 20));
+
+            var result = await _progressService.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "asc", CancellationToken.None);
+
+            result.Items.Should().HaveCount(1);
+            _progressRepositoryMock.Verify(x => x.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "asc", It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task BulkUpdateVolumeAsync_WithValidRangeAndVolume_ShouldUpdateAndReturnCount()
+        {
+            var work = EntityFactory.CreateValidWork();
+            _workRepositoryMock.Setup(x => x.GetByIdAsync(work.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(work);
+            _progressRepositoryMock.Setup(x => x.BulkUpdateVolumeAsync(work.Id, WorkType.WebNovel, 1, 50, 2, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(12);
+
+            var request = new BulkUpdateProgressVolumeRequest(WorkType.WebNovel, 1, 50, 2);
+            var result = await _progressService.BulkUpdateVolumeAsync(work.Id, request, CancellationToken.None);
+
+            result.UpdatedCount.Should().Be(12);
+            _progressRepositoryMock.Verify(x => x.BulkUpdateVolumeAsync(work.Id, WorkType.WebNovel, 1, 50, 2, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task BulkUpdateVolumeAsync_WithNullVolume_ShouldClearVolumeAndReturnCount()
+        {
+            var work = EntityFactory.CreateValidWork();
+            _workRepositoryMock.Setup(x => x.GetByIdAsync(work.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(work);
+            _progressRepositoryMock.Setup(x => x.BulkUpdateVolumeAsync(work.Id, WorkType.WebNovel, 10, 20, null, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(5);
+
+            var request = new BulkUpdateProgressVolumeRequest(WorkType.WebNovel, 10, 20, null);
+            var result = await _progressService.BulkUpdateVolumeAsync(work.Id, request, CancellationToken.None);
+
+            result.UpdatedCount.Should().Be(5);
+        }
+
+        [Fact]
+        public async Task BulkUpdateVolumeAsync_WhenEndChapterLessThanStartChapter_ShouldThrowValidationException()
+        {
+            var request = new BulkUpdateProgressVolumeRequest(WorkType.WebNovel, 20, 10, 1);
+
+            var act = async () => await _progressService.BulkUpdateVolumeAsync(Guid.NewGuid(), request, CancellationToken.None);
+
+            await act.Should().ThrowAsync<ValidationException>();
+        }
+
+        [Fact]
+        public async Task BulkUpdateVolumeAsync_WhenVolumeIsZeroOrNegative_ShouldThrowValidationException()
+        {
+            var request = new BulkUpdateProgressVolumeRequest(WorkType.WebNovel, 1, 10, 0);
+
+            var act = async () => await _progressService.BulkUpdateVolumeAsync(Guid.NewGuid(), request, CancellationToken.None);
+
+            await act.Should().ThrowAsync<ValidationException>();
+        }
+
+        [Fact]
+        public async Task BulkUpdateVolumeAsync_WhenWorkDoesNotExist_ShouldThrowKeyNotFoundException()
+        {
+            var workId = Guid.NewGuid();
+            _workRepositoryMock.Setup(x => x.GetByIdAsync(workId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Work?)null);
+
+            var request = new BulkUpdateProgressVolumeRequest(WorkType.WebNovel, 1, 10, 1);
+
+            var act = async () => await _progressService.BulkUpdateVolumeAsync(workId, request, CancellationToken.None);
+
+            await act.Should().ThrowAsync<KeyNotFoundException>();
+        }
+
+        [Fact]
+        public async Task BulkUpdateVolumeAsync_WhenFormatNotPresentOnWork_ShouldThrowInvalidOperationException()
+        {
+            var work = EntityFactory.CreateValidWork();
+            _workRepositoryMock.Setup(x => x.GetByIdAsync(work.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(work);
+
+            var request = new BulkUpdateProgressVolumeRequest(WorkType.Anime, 1, 10, 1);
+
+            var act = async () => await _progressService.BulkUpdateVolumeAsync(work.Id, request, CancellationToken.None);
+
+            await act.Should().ThrowAsync<InvalidOperationException>();
         }
     }
 }

@@ -15,17 +15,20 @@ namespace NovelReader.Application.Services
         private readonly IWorkRepository _workRepository;
         private readonly IValidator<CreateProgressRequest> _validator;
         private readonly IValidator<UpdateProgressDescriptionRequest>? _updateValidator;
+        private readonly IValidator<BulkUpdateProgressVolumeRequest>? _bulkVolumeValidator;
 
         public ProgressService(
             IProgressRepository progressRepository,
             IWorkRepository workRepository,
             IValidator<CreateProgressRequest> validator,
-            IValidator<UpdateProgressDescriptionRequest>? updateValidator = null)
+            IValidator<UpdateProgressDescriptionRequest>? updateValidator = null,
+            IValidator<BulkUpdateProgressVolumeRequest>? bulkVolumeValidator = null)
         {
             _progressRepository = progressRepository;
             _workRepository = workRepository;
             _validator = validator;
             _updateValidator = updateValidator;
+            _bulkVolumeValidator = bulkVolumeValidator;
         }
 
         public async Task<ProgressResponse> CreateAsync(CreateProgressRequest request, CancellationToken cancellationToken = default)
@@ -65,7 +68,7 @@ namespace NovelReader.Application.Services
             return ProgressResponse.FromEntity(progress);
         }
 
-        public async Task<PagedResult<ProgressResponse>> GetByWorkIdAsync(Guid workId, WorkType? workType, int page, int pageSize, CancellationToken cancellationToken = default)
+        public async Task<PagedResult<ProgressResponse>> GetByWorkIdAsync(Guid workId, WorkType? workType, int page, int pageSize, string sortOrder = "desc", CancellationToken cancellationToken = default)
         {
             var workExists = await _workRepository.ExistsAsync(workId, cancellationToken);
             if (!workExists)
@@ -73,7 +76,7 @@ namespace NovelReader.Application.Services
                 throw new KeyNotFoundException($"Obra com ID {workId} não encontrada.");
             }
 
-            var pagedProgress = await _progressRepository.GetByWorkIdAsync(workId, workType, page, pageSize, cancellationToken);
+            var pagedProgress = await _progressRepository.GetByWorkIdAsync(workId, workType, page, pageSize, sortOrder, cancellationToken);
             var items = pagedProgress.Items.Select(ProgressResponse.FromEntity);
 
             return new PagedResult<ProgressResponse>(items, pagedProgress.TotalCount, pagedProgress.Page, pagedProgress.PageSize);
@@ -132,6 +135,39 @@ namespace NovelReader.Application.Services
             }
 
             await _progressRepository.UpdateDescriptionAsync(id, request.Description, cancellationToken);
+        }
+
+        public async Task<BulkUpdateProgressVolumeResponse> BulkUpdateVolumeAsync(Guid workId, BulkUpdateProgressVolumeRequest request, CancellationToken cancellationToken = default)
+        {
+            if (_bulkVolumeValidator != null)
+            {
+                var validationResult = await _bulkVolumeValidator.ValidateAsync(request, cancellationToken);
+                if (!validationResult.IsValid)
+                {
+                    throw new ValidationException(validationResult.Errors);
+                }
+            }
+
+            var work = await _workRepository.GetByIdAsync(workId, cancellationToken);
+            if (work is null)
+            {
+                throw new KeyNotFoundException($"Obra com ID {workId} não encontrada.");
+            }
+
+            if (!work.Formats.Any(f => f.WorkType == request.WorkType))
+            {
+                throw new InvalidOperationException($"A obra não possui o formato {request.WorkType}.");
+            }
+
+            var updatedCount = await _progressRepository.BulkUpdateVolumeAsync(
+                workId,
+                request.WorkType,
+                request.StartChapter,
+                request.EndChapter,
+                request.Volume,
+                cancellationToken);
+
+            return new BulkUpdateProgressVolumeResponse(updatedCount);
         }
 
         public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
