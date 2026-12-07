@@ -132,10 +132,10 @@ namespace NovelReader.Application.Tests.Services
 
             _workRepositoryMock.Setup(x => x.ExistsAsync(work.Id, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
-            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(work.Id, null, 1, 10, "desc", It.IsAny<CancellationToken>()))
+            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(work.Id, null, 1, 10, "desc", null, null, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(paged);
 
-            var result = await _progressService.GetByWorkIdAsync(work.Id, null, 1, 10, "desc", CancellationToken.None);
+            var result = await _progressService.GetByWorkIdAsync(work.Id, null, 1, 10, "desc", null, null, CancellationToken.None);
 
             result.Should().NotBeNull();
             result.TotalCount.Should().Be(1);
@@ -153,14 +153,14 @@ namespace NovelReader.Application.Tests.Services
 
             _workRepositoryMock.Setup(x => x.ExistsAsync(work.Id, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
-            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, "desc", It.IsAny<CancellationToken>()))
+            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, "desc", null, null, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(paged);
 
-            var result = await _progressService.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, "desc", CancellationToken.None);
+            var result = await _progressService.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, "desc", null, null, CancellationToken.None);
 
             result.Should().NotBeNull();
             result.Items.First().WorkType.Should().Be(WorkType.WebNovel);
-            _progressRepositoryMock.Verify(x => x.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, "desc", It.IsAny<CancellationToken>()), Times.Once);
+            _progressRepositoryMock.Verify(x => x.GetByWorkIdAsync(work.Id, WorkType.WebNovel, 1, 10, "desc", null, null, It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -170,7 +170,7 @@ namespace NovelReader.Application.Tests.Services
             _workRepositoryMock.Setup(x => x.ExistsAsync(workId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(false);
 
-            var act = async () => await _progressService.GetByWorkIdAsync(workId, null, 1, 10, "desc", CancellationToken.None);
+            var act = async () => await _progressService.GetByWorkIdAsync(workId, null, 1, 10, "desc", null, null, CancellationToken.None);
 
             await act.Should().ThrowAsync<KeyNotFoundException>();
         }
@@ -302,13 +302,30 @@ namespace NovelReader.Application.Tests.Services
                 .ReturnsAsync(true);
 
             var p1 = new Progress(workId, WorkType.WebNovel, new Domain.ValueObjects.WorkChapter(null, 1), ReadingStatus.Reading);
-            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "asc", null, null, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new PagedResult<Progress>(new List<Progress> { p1 }, 1, 1, 20));
 
-            var result = await _progressService.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "asc", CancellationToken.None);
+            var result = await _progressService.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "asc", null, null, CancellationToken.None);
 
             result.Items.Should().HaveCount(1);
-            _progressRepositoryMock.Verify(x => x.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "asc", It.IsAny<CancellationToken>()), Times.Once);
+            _progressRepositoryMock.Verify(x => x.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "asc", null, null, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task GetByWorkIdAsync_ShouldPassChapterAndVolumeFiltersToRepository()
+        {
+            var workId = Guid.NewGuid();
+            _workRepositoryMock.Setup(x => x.ExistsAsync(workId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
+            var p1 = new Progress(workId, WorkType.WebNovel, new Domain.ValueObjects.WorkChapter(2, 33), ReadingStatus.Reading);
+            _progressRepositoryMock.Setup(x => x.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "desc", 33, 2, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new PagedResult<Progress>(new List<Progress> { p1 }, 1, 1, 20));
+
+            var result = await _progressService.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "desc", 33, 2, CancellationToken.None);
+
+            result.Items.Should().HaveCount(1);
+            _progressRepositoryMock.Verify(x => x.GetByWorkIdAsync(workId, WorkType.WebNovel, 1, 20, "desc", 33, 2, It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]

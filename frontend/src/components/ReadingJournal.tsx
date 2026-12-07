@@ -10,7 +10,7 @@ import { MarkdownViewer } from './MarkdownViewer';
 import { useInfiniteTrigger } from '../hooks/useInfiniteScroll';
 import { JournalItemsSkeleton } from './Skeletons';
 import { useToast } from '../context/ToastContext';
-import { BookMarked, Trash2, ExternalLink, Edit2, ArrowDownUp, Layers } from 'lucide-react';
+import { BookMarked, Trash2, ExternalLink, Edit2, ArrowDownUp, Layers, Search, X } from 'lucide-react';
 import { getNavParams, updateNavParams } from '../utils/navigationState';
 import { getActiveDraftMeta } from '../utils/formDrafts';
 import {
@@ -43,6 +43,10 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isBulkVolumeModalOpen, setIsBulkVolumeModalOpen] = useState(false);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [chapterInput, setChapterInput] = useState('');
+  const [volumeInput, setVolumeInput] = useState('');
+  const [chapterFilter, setChapterFilter] = useState<number | undefined>(undefined);
+  const [volumeFilter, setVolumeFilter] = useState<number | undefined>(undefined);
   const [loadingQuickAdd, setLoadingQuickAdd] = useState(false);
   const [progressToDeleteId, setProgressToDeleteId] = useState<string | null>(null);
   const [progressToEdit, setProgressToEdit] = useState<Progress | null>(null);
@@ -92,8 +96,32 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
     }
   }, [progressList]);
 
+  useEffect(() => {
+    setChapterInput('');
+    setVolumeInput('');
+    setChapterFilter(undefined);
+    setVolumeFilter(undefined);
+  }, [work.id, selectedWorkType]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const parsedChapter = chapterInput.trim() ? parseInt(chapterInput.trim(), 10) : undefined;
+      const parsedVolume = volumeInput.trim() ? parseInt(volumeInput.trim(), 10) : undefined;
+      setChapterFilter(parsedChapter && parsedChapter > 0 ? parsedChapter : undefined);
+      setVolumeFilter(parsedVolume && parsedVolume > 0 ? parsedVolume : undefined);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [chapterInput, volumeInput]);
+
   const loadFormatProgress = useCallback(
-    async (formatType: WorkType, targetPage = 1, append = false, order: 'asc' | 'desc' = sortOrder) => {
+    async (
+      formatType: WorkType,
+      targetPage = 1,
+      append = false,
+      order: 'asc' | 'desc' = sortOrder,
+      chapter: number | undefined = chapterFilter,
+      volume: number | undefined = volumeFilter
+    ) => {
       if (targetPage === 1) {
         setLoadingInitial(true);
       } else {
@@ -101,9 +129,9 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
       }
 
       try {
-        const res = await progressApi.getByWorkId(work.id, formatType, targetPage, 20, order);
+        const res = await progressApi.getByWorkId(work.id, formatType, targetPage, 20, order, chapter, volume);
         setFormatRecords((prev) => (append ? [...prev, ...res.items] : res.items));
-        if (res.items.length > 0 && order === 'desc' && targetPage === 1) {
+        if (res.items.length > 0 && order === 'desc' && targetPage === 1 && !chapter && !volume) {
           setLatestProgressByFormat((prev) => ({ ...prev, [formatType]: res.items[0] }));
         }
         setCurrentPage(res.page);
@@ -116,12 +144,12 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
         setLoadingMore(false);
       }
     },
-    [work.id, showToast, sortOrder]
+    [work.id, showToast, sortOrder, chapterFilter, volumeFilter]
   );
 
   useEffect(() => {
-    loadFormatProgress(selectedWorkType, 1, false, sortOrder);
-  }, [selectedWorkType, work.id, sortOrder, loadFormatProgress]);
+    loadFormatProgress(selectedWorkType, 1, false, sortOrder, chapterFilter, volumeFilter);
+  }, [selectedWorkType, work.id, sortOrder, chapterFilter, volumeFilter, loadFormatProgress]);
 
   const draftRestoredRef = useRef<string | null>(null);
 
@@ -144,9 +172,9 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
 
   const handleLoadMore = useCallback(() => {
     if (!loadingInitial && !loadingMore && hasMore) {
-      loadFormatProgress(selectedWorkType, currentPage + 1, true, sortOrder);
+      loadFormatProgress(selectedWorkType, currentPage + 1, true, sortOrder, chapterFilter, volumeFilter);
     }
-  }, [loadingInitial, loadingMore, hasMore, loadFormatProgress, selectedWorkType, currentPage, sortOrder]);
+  }, [loadingInitial, loadingMore, hasMore, loadFormatProgress, selectedWorkType, currentPage, sortOrder, chapterFilter, volumeFilter]);
 
   const { sentinelRef } = useInfiniteTrigger({
     onIntersect: handleLoadMore,
@@ -154,16 +182,17 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
     isLoading: loadingMore || loadingInitial,
   });
 
+  const hasActiveFilter = chapterFilter !== undefined || volumeFilter !== undefined;
   const latestProgress =
     latestProgressByFormat[activeFormat.workType] ||
     (progressList && progressList.find((p) => p.workType === activeFormat.workType)) ||
-    (sortOrder === 'desc' && formatRecords.length > 0 ? formatRecords[0] : null);
+    (!hasActiveFilter && sortOrder === 'desc' && formatRecords.length > 0 ? formatRecords[0] : null);
   const currentChapter = latestProgress ? latestProgress.stoppedAtChapter.chapter : 0;
   const totalChapter = activeFormat.totalChapter.chapter;
   const pct = totalChapter > 0 ? ((currentChapter / totalChapter) * 100).toFixed(1) : '0';
 
   const handleProgressChanged = () => {
-    loadFormatProgress(selectedWorkType, 1, false, sortOrder);
+    loadFormatProgress(selectedWorkType, 1, false, sortOrder, chapterFilter, volumeFilter);
     refreshLatestProgress();
     onProgressUpdated();
   };
@@ -343,6 +372,106 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
           </h4>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Search size={13} style={{ position: 'absolute', left: 9, color: '#64748b', pointerEvents: 'none' }} />
+              <input
+                type="number"
+                min="1"
+                className="input-text"
+                value={chapterInput}
+                onChange={(e) => setChapterInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && chapterInput) {
+                    e.stopPropagation();
+                    setChapterInput('');
+                    setChapterFilter(undefined);
+                  }
+                }}
+                placeholder={`Buscar ${getUnitLabel(activeFormat.workType).toLowerCase()}...`}
+                style={{
+                  width: 148,
+                  paddingLeft: 28,
+                  paddingRight: chapterInput ? 26 : 10,
+                  paddingTop: 4,
+                  paddingBottom: 4,
+                  fontSize: '0.78rem',
+                }}
+              />
+              {chapterInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChapterInput('');
+                    setChapterFilter(undefined);
+                  }}
+                  title="Limpar busca"
+                  style={{
+                    position: 'absolute',
+                    right: 6,
+                    background: 'none',
+                    border: 'none',
+                    color: '#94a3b8',
+                    cursor: 'pointer',
+                    padding: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Search size={13} style={{ position: 'absolute', left: 9, color: '#64748b', pointerEvents: 'none' }} />
+              <input
+                type="number"
+                min="1"
+                className="input-text"
+                value={volumeInput}
+                onChange={(e) => setVolumeInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && volumeInput) {
+                    e.stopPropagation();
+                    setVolumeInput('');
+                    setVolumeFilter(undefined);
+                  }
+                }}
+                placeholder={`Buscar ${isWatchable(activeFormat.workType) ? 'temporada' : 'volume'}...`}
+                style={{
+                  width: 148,
+                  paddingLeft: 28,
+                  paddingRight: volumeInput ? 26 : 10,
+                  paddingTop: 4,
+                  paddingBottom: 4,
+                  fontSize: '0.78rem',
+                }}
+              />
+              {volumeInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVolumeInput('');
+                    setVolumeFilter(undefined);
+                  }}
+                  title="Limpar busca"
+                  style={{
+                    position: 'absolute',
+                    right: 6,
+                    background: 'none',
+                    border: 'none',
+                    color: '#94a3b8',
+                    cursor: 'pointer',
+                    padding: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
             <button
               type="button"
               className="btn-secondary"
@@ -370,9 +499,28 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
         {loadingInitial ? (
           <JournalItemsSkeleton count={3} />
         ) : formatRecords.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontStyle: 'italic', margin: 0 }}>
-            Nenhum registro de {isWatchable(activeFormat.workType) ? 'episódio' : 'capítulo'} para este formato ainda.
-          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontStyle: 'italic', margin: 0 }}>
+              {hasActiveFilter
+                ? 'Nenhum registro encontrado para os filtros informados.'
+                : `Nenhum registro de ${isWatchable(activeFormat.workType) ? 'episódio' : 'capítulo'} para este formato ainda.`}
+            </p>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setChapterInput('');
+                  setVolumeInput('');
+                  setChapterFilter(undefined);
+                  setVolumeFilter(undefined);
+                }}
+                style={{ fontSize: '0.75rem', padding: '3px 10px' }}
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {formatRecords.map((p) => (

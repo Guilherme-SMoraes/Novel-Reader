@@ -163,12 +163,22 @@ export const worksApi = {
 };
 
 export const progressApi = {
-  getByWorkId: (workId: string, workType?: WorkType, page = 1, pageSize = 20, sortOrder: 'asc' | 'desc' = 'desc') => {
+  getByWorkId: (
+    workId: string,
+    workType?: WorkType,
+    page = 1,
+    pageSize = 20,
+    sortOrder: 'asc' | 'desc' = 'desc',
+    chapter?: number,
+    volume?: number
+  ) => {
     const q = new URLSearchParams();
     if (workType) q.append('workType', workType.toString());
     q.append('page', page.toString());
     q.append('pageSize', pageSize.toString());
     q.append('sortOrder', sortOrder);
+    if (chapter && chapter > 0) q.append('chapter', chapter.toString());
+    if (volume && volume > 0) q.append('volume', volume.toString());
     return request<PagedResult<Progress>>(`/works/${workId}/progress?${q.toString()}`);
   },
 

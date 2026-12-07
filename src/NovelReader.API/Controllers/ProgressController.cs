@@ -41,9 +41,11 @@ namespace NovelReader.API.Controllers
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10,
             [FromQuery] string sortOrder = "desc",
+            [FromQuery] int? chapter = null,
+            [FromQuery] int? volume = null,
             CancellationToken cancellationToken = default)
         {
-            var result = await _progressService.GetByWorkIdAsync(workId, workType, page, pageSize, sortOrder, cancellationToken);
+            var result = await _progressService.GetByWorkIdAsync(workId, workType, page, pageSize, sortOrder, chapter, volume, cancellationToken);
             return Ok(result);
         }
 

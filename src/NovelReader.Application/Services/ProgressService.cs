@@ -68,7 +68,7 @@ namespace NovelReader.Application.Services
             return ProgressResponse.FromEntity(progress);
         }
 
-        public async Task<PagedResult<ProgressResponse>> GetByWorkIdAsync(Guid workId, WorkType? workType, int page, int pageSize, string sortOrder = "desc", CancellationToken cancellationToken = default)
+        public async Task<PagedResult<ProgressResponse>> GetByWorkIdAsync(Guid workId, WorkType? workType, int page, int pageSize, string sortOrder = "desc", int? chapter = null, int? volume = null, CancellationToken cancellationToken = default)
         {
             var workExists = await _workRepository.ExistsAsync(workId, cancellationToken);
             if (!workExists)
@@ -76,7 +76,7 @@ namespace NovelReader.Application.Services
                 throw new KeyNotFoundException($"Obra com ID {workId} não encontrada.");
             }
 
-            var pagedProgress = await _progressRepository.GetByWorkIdAsync(workId, workType, page, pageSize, sortOrder, cancellationToken);
+            var pagedProgress = await _progressRepository.GetByWorkIdAsync(workId, workType, page, pageSize, sortOrder, chapter, volume, cancellationToken);
             var items = pagedProgress.Items.Select(ProgressResponse.FromEntity);
 
             return new PagedResult<ProgressResponse>(items, pagedProgress.TotalCount, pagedProgress.Page, pagedProgress.PageSize);

@@ -40,7 +40,7 @@ namespace NovelReader.Infrastructure.Persistence.Repositories
                 .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         }
 
-        public async Task<PagedResult<Progress>> GetByWorkIdAsync(Guid workId, WorkType? workType, int page, int pageSize, string sortOrder = "desc", CancellationToken cancellationToken = default)
+        public async Task<PagedResult<Progress>> GetByWorkIdAsync(Guid workId, WorkType? workType, int page, int pageSize, string sortOrder = "desc", int? chapter = null, int? volume = null, CancellationToken cancellationToken = default)
         {
             var query = _context.Progresses
                 .AsNoTracking()
@@ -49,6 +49,16 @@ namespace NovelReader.Infrastructure.Persistence.Repositories
             if (workType.HasValue)
             {
                 query = query.Where(x => x.WorkType == workType.Value);
+            }
+
+            if (chapter.HasValue)
+            {
+                query = query.Where(x => x.StoppedAtChapter.Chapter == chapter.Value);
+            }
+
+            if (volume.HasValue)
+            {
+                query = query.Where(x => x.StoppedAtChapter.Volume == volume.Value);
             }
 
             query = string.Equals(sortOrder, "asc", StringComparison.OrdinalIgnoreCase)
