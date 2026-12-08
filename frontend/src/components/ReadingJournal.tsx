@@ -637,6 +637,7 @@ export const ReadingJournal: React.FC<Props> = ({ work, progressList = [], onPro
           workId={work.id}
           currentFormat={activeFormat}
           lastChapter={currentChapter}
+          lastVolume={latestProgress?.stoppedAtChapter.volume ?? null}
           onClose={() => setIsModalOpen(false)}
           onCreated={handleProgressChanged}
         />

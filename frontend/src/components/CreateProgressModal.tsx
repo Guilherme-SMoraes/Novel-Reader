@@ -21,6 +21,7 @@ interface Props {
   workId: string;
   currentFormat: WorkFormat;
   lastChapter?: number;
+  lastVolume?: number | null;
   onClose: () => void;
   onCreated: () => void;
 }
@@ -39,11 +40,14 @@ export const CreateProgressModal: React.FC<Props> = ({
   workId,
   currentFormat,
   lastChapter,
+  lastVolume,
   onClose,
   onCreated,
 }) => {
-  const [chapter, setChapter] = useState<string>((lastChapter ? lastChapter + 1 : 1).toString());
-  const [volume, setVolume] = useState<string>('');
+  const defaultChapter = (lastChapter ? lastChapter + 1 : 1).toString();
+  const defaultVolume = lastVolume ? lastVolume.toString() : '';
+  const [chapter, setChapter] = useState<string>(defaultChapter);
+  const [volume, setVolume] = useState<string>(defaultVolume);
   const [readingStatus, setReadingStatus] = useState<ReadingStatus>(1); // Reading default
   const [description, setDescription] = useState('');
   const [chapterLink, setChapterLink] = useState('');
@@ -77,8 +81,8 @@ export const CreateProgressModal: React.FC<Props> = ({
 
     const draft = getFormDraft<CreateProgressDraftData>(effectiveSessionId);
     if (draft) {
-      setChapter(draft.chapter || (lastChapter ? lastChapter + 1 : 1).toString());
-      setVolume(draft.volume || '');
+      setChapter(draft.chapter || defaultChapter);
+      setVolume(draft.volume ?? defaultVolume);
       setReadingStatus(draft.readingStatus ?? 1);
       setDescription(draft.description || '');
       setChapterLink(draft.chapterLink || '');
@@ -88,21 +92,20 @@ export const CreateProgressModal: React.FC<Props> = ({
     }
 
     setHasRecoveredDraft(false);
-    setChapter((lastChapter ? lastChapter + 1 : 1).toString());
-    setVolume('');
+    setChapter(defaultChapter);
+    setVolume(defaultVolume);
     setReadingStatus(1);
     setDescription('');
     setChapterLink('');
     setError(null);
-  }, [isOpen, effectiveSessionId, lastChapter]);
+  }, [isOpen, effectiveSessionId, defaultChapter, defaultVolume]);
 
   useEffect(() => {
     if (!isOpen || loading) return;
-    const defaultChapter = (lastChapter ? lastChapter + 1 : 1).toString();
     const hasContent =
       description.trim() !== '' ||
       chapterLink.trim() !== '' ||
-      volume.trim() !== '' ||
+      volume !== defaultVolume ||
       chapter !== defaultChapter;
 
     if (hasContent) {
@@ -127,7 +130,8 @@ export const CreateProgressModal: React.FC<Props> = ({
     loading,
     effectiveSessionId,
     workId,
-    lastChapter,
+    defaultChapter,
+    defaultVolume,
     chapter,
     volume,
     readingStatus,
@@ -141,11 +145,10 @@ export const CreateProgressModal: React.FC<Props> = ({
     }
   }, [modalTitle, isMinimized, effectiveSessionId, updateModalTitle]);
 
-  const defaultChapter = (lastChapter ? lastChapter + 1 : 1).toString();
   const isDirty = () => {
     return (
       chapter !== defaultChapter ||
-      volume.trim() !== '' ||
+      volume !== defaultVolume ||
       readingStatus !== 1 ||
       description.trim() !== '' ||
       chapterLink.trim() !== ''
@@ -156,7 +159,7 @@ export const CreateProgressModal: React.FC<Props> = ({
     discardDraft(effectiveSessionId, 'progress', workId);
     setHasRecoveredDraft(false);
     setChapter(defaultChapter);
-    setVolume('');
+    setVolume(defaultVolume);
     setReadingStatus(1);
     setDescription('');
     setChapterLink('');
